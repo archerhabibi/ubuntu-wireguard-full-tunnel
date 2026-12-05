@@ -59,42 +59,109 @@ PrivateKey را در مخزن GitHub یا پیام عمومی قرار ندهی�
 
 ## تست پس از نصب
 
-**جلسه SSH فعلی را نبندید.** در یک ترمینال جداگانه، یک اتصال SSH جدید به سرور باز کنید. سپس اجرا کنید:
+**جلسه SSH فعلی را نبندید.** در یک ترمینال جداگانه، یک اتصال SSH جدید به سرور باز کنید. سپس دستورها را یکی‌یکی اجرا کنید.
+
+وضعیت WireGuard و handshake:
 
 ```bash
 sudo wg show
+```
+
+قوانین مسیریابی IPv4:
+
+```bash
 ip rule show
+```
+
+قوانین مسیریابی IPv6:
+
+```bash
 ip -6 rule show
+```
+
+آدرس خروجی IPv4:
+
+```bash
 curl -4 https://icanhazip.com
+```
+
+آدرس خروجی IPv6:
+
+```bash
 curl -6 https://icanhazip.com
 ```
 
-IP عمومی باید IP خروجی VPN باشد. IPv6 فقط در صورتی کار می‌کند که سرویس‌دهنده VPN برای IPv6 مسیر و آدرس معتبر فراهم کرده باشد.
+آدرس IP عمومی باید همان IP خروجی VPN باشد. مسیر IPv6 فقط در صورتی کار می‌کند که سرویس‌دهنده VPN برای آن مسیر و آدرس معتبر فراهم کرده باشد.
 
 ## دستورات مدیریت
 
+وضعیت تونل و IP خروجی:
+
 ```bash
-# وضعیت تونل و IP خروجی
 sudo /usr/local/sbin/wg0-status
+```
 
-# وضعیت سرویس
+وضعیت سرویس:
+
+```bash
 sudo systemctl status wg-quick@wg0
+```
 
-# توقف موقت
+توقف موقت سرویس:
+
+```bash
 sudo systemctl stop wg-quick@wg0
+```
 
-# شروع
+شروع سرویس:
+
+```bash
 sudo systemctl start wg-quick@wg0
+```
 
-# راه‌اندازی مجدد
+راه‌اندازی مجدد سرویس:
+
+```bash
 sudo systemctl restart wg-quick@wg0
+```
 
-# فعال‌سازی هنگام بوت
+فعال‌سازی هنگام بوت:
+
+```bash
 sudo systemctl enable wg-quick@wg0
+```
 
-# غیرفعال‌سازی هنگام بوت
+غیرفعال‌سازی هنگام بوت:
+
+```bash
 sudo systemctl disable wg-quick@wg0
 ```
+
+## ویرایش کانفیگ و اجرای دستی
+
+برای تغییر کانفیگ، سه دستور زیر را به همین ترتیب اجرا کنید.
+
+۱. خاموش کردن تونل:
+
+```bash
+sudo wg-quick down wg0
+```
+
+۲. ویرایش کانفیگ (ذخیره با `Ctrl+O` و `Enter`، خروج با `Ctrl+X`):
+
+```bash
+sudo nano /etc/wireguard/wg0.conf
+```
+
+۳. روشن کردن تونل:
+
+```bash
+sudo wg-quick up wg0
+```
+
+**هشدار:** خط `FwMark` و خط‌های `PostUp` و `PostDown` را پاک نکنید؛ بدون آن‌ها با روشن شدن تونل اتصال SSH قطع می‌شود.
+
+تونلی را که با `wg-quick down` خاموش کرده‌اید با `wg-quick up` روشن کنید، و تونلی را که با `systemctl stop` متوقف کرده‌اید با `systemctl start`. دستورهای `wg-quick` وضعیت ثبت‌شده سرویس در systemd را تغییر نمی‌دهند.
 
 ## حذف تنظیمات
 
