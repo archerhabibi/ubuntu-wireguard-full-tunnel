@@ -98,7 +98,7 @@ read -r -p "Continue? [y/N] " CONFIRM < /dev/tty
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y wireguard iptables
+apt-get install -y wireguard iptables curl
 printf '%s' "$PRIVATE_KEY" | wg pubkey >/dev/null || die "PrivateKey is not a valid WireGuard key."
 install -d -m 700 "$CONFIG_DIR"
 if [[ -f "$CONFIG_FILE" ]]; then
