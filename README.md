@@ -1,81 +1,120 @@
 # Ubuntu 24.04 — WireGuard Full Tunnel with SSH Bypass
 
-نصب WireGuard روی Ubuntu 24.04 به‌صورتی که تمام ترافیک IPv4 و IPv6 از تونل عبور کند، اما ترافیک SSH روی پورت تعیین‌شده (پیش‌فرض 22) از مسیر عادی شبکه خارج شود. این استثنا هم برای بسته‌های خروجی با **مبدأ پورت SSH** و هم برای بسته‌های خروجی با **مقصد پورت SSH** اعمال می‌شود.
+نصب WireGuard روی Ubuntu 24.04 با یک روش ساده: **کل کانفیگ کامل WireGuard را یک‌جا Paste کنید** و نصب‌کننده بقیه کارها را انجام می‌دهد.
 
-## امکانات
-- نصب WireGuard و iptables روی Ubuntu 24.04
-- Full tunnel با \`AllowedIPs = 0.0.0.0/0, ::/0\`
-- SSH bypass با \`FwMark\` و policy routing خود \`wg-quick\`
-- پشتیبانی از پورت SSH سفارشی
-- تولید خودکار کلید خصوصی/عمومی جدید روی سرور
-- عدم قرار دادن PrivateKey در مخزن یا چاپ آن
-- پشتیبان‌گیری از پیکربندی قبلی
-- فعال‌سازی هنگام بوت
-- اسکریپت بررسی وضعیت و حذف تنظیمات
+تمام ترافیک IPv4 و IPv6 از تونل عبور می‌کند؛ ترافیک TCP مربوط به SSH روی پورتی که مشخص می‌کنید، هم در مسیر رفت و هم در مسیر برگشت، از مسیر عادی شبکه خارج می‌شود.
 
-## هشدار امنیتی
-کلید خصوصی‌ای که قبلاً در چت یا جای عمومی فرستاده شده را افشاشده فرض کنید و در سمت سرور WireGuard نیز تعویض/لغو کنید. این نصب‌کننده یک جفت‌کلید تازه می‌سازد. باید **کلید عمومی تازه‌ای که نصب‌کننده نمایش می‌دهد** را در سمت سرور به‌عنوان Peer ثبت کنید. تا قبل از ثبت آن، handshake برقرار نمی‌شود. کلید خصوصی فقط در \`/etc/wireguard/wg0.conf\` با مجوز root-only ذخیره می‌شود.
+## نصب یک‌خطی
 
-## نصب سریع
-\`\`\`bash
+روی سرور Ubuntu 24.04 اجرا کنید:
+
+```bash
 curl -fsSL https://raw.githubusercontent.com/archerhabibi/ubuntu-wireguard-full-tunnel/main/install.sh | sudo bash
-\`\`\`
+```
 
-نصب‌کننده این مقادیر را می‌پرسد:
-| گزینه | پیش‌فرض |
-|---|---|
-| پورت SSH برای bypass | \`22\` |
-| آدرس کلاینت | \`10.0.0.2/32\` |
-| کلید عمومی سرور (Peer) | مقدار نمونه تنظیمات اولیه |
-| Endpoint | \`185.215.228.68:11399\` |
-| MTU | \`1350\` |
+سپس:
 
-این مقادیر را فقط در صورتی نگه دارید که ارائه‌دهنده VPN همین مقادیر را برای شما تعیین کرده باشد. پس از نمایش کلید عمومی کلاینت، آن را در سمت سرور ثبت کنید و سپس Enter بزنید.
+1. کل کانفیگ WireGuard خود را از `[Interface]` تا انتهای بخش `[Peer]` Paste کنید.
+2. در خط بعد، کلمه `END` را به‌تنهایی بنویسید و Enter بزنید.
+3. پورت SSH را وارد کنید؛ مقدار پیش‌فرض `22` است.
+4. تأیید کنید تا نصب و راه‌اندازی انجام شود.
+
+**ورودی کانفیگ هنگام Paste مخفی است** تا PrivateKey روی صفحه ترمینال نمایش داده نشود. نمونه ورودی:
+
+```ini
+[Interface]
+PrivateKey = YOUR_PRIVATE_KEY
+Address = 10.0.0.2/32
+MTU = 1350
+
+[Peer]
+PublicKey = YOUR_SERVER_PUBLIC_KEY
+AllowedIPs = 0.0.0.0/0, ::/0
+Endpoint = YOUR_SERVER_IP:11399
+```
+
+به‌جای مقادیر نمونه، کانفیگ واقعی خود را Paste کنید. نصب‌کننده مقادیر `PrivateKey`، `Address`، `MTU`، `DNS` اختیاری، `PublicKey`، `AllowedIPs`، `Endpoint` و `PersistentKeepalive` اختیاری را می‌خواند و فایل `/etc/wireguard/wg0.conf` را می‌سازد.
+
+## چه کارهایی خودکار انجام می‌شود؟
+
+- تشخیص Ubuntu 24.04 و نصب WireGuard، iptables و curl
+- خواندن و اعتبارسنجی فیلدهای اصلی کانفیگ Pasteشده
+- حفظ PrivateKey و مشخصات Peer واردشده؛ تولید کلید جدید انجام نمی‌شود
+- افزودن `FwMark = 51820` برای policy routing
+- افزودن قوانین IPv4 و IPv6 برای bypass ترافیک TCP با پورت SSH به‌عنوان source یا destination
+- پشتیبان‌گیری از `/etc/wireguard/wg0.conf` قبلی
+- ساخت فایل کانفیگ با دسترسی محدود root (permission 600)
+- فعال‌سازی `wg-quick@wg0` و اجرای آن
+- نصب دستور بررسی وضعیت در `/usr/local/sbin/wg0-status`
 
 ## منطق SSH bypass
-در Interface مقدار \`FwMark = 51820\` تنظیم می‌شود. \`wg-quick\` برای default route مبتنی بر \`AllowedIPs\`، policy routing مناسب را ایجاد می‌کند. قوانین mangle در زنجیره OUTPUT، بسته‌های TCP دارای پورت SSH در مبدأ یا مقصد را با mark برابر 51820 علامت می‌زنند؛ بنابراین این بسته‌ها از route اصلی استفاده می‌کنند و باقی ترافیک از WireGuard عبور می‌کند. قوانین IPv4 و IPv6 هر دو اضافه می‌شوند.
 
-## تست بعد از نصب
-**جلسه SSH فعلی را نبندید.** در پنجره دیگری اتصال SSH جدیدی باز کنید. سپس:
-\`\`\`bash
+در Interface مقدار `FwMark = 51820` تنظیم می‌شود. `wg-quick` با توجه به default route در `AllowedIPs`، policy routing لازم را ایجاد می‌کند. قوانین mangle در زنجیره OUTPUT، بسته‌های TCP دارای پورت SSH در مبدأ یا مقصد را با mark برابر 51820 علامت‌گذاری می‌کنند. در نتیجه ترافیک SSH از route اصلی استفاده می‌کند و سایر ترافیک از WireGuard عبور می‌کند.
+
+برای full tunnel دوگانه، نصب‌کننده بررسی می‌کند که `AllowedIPs` شامل هر دو مقدار `0.0.0.0/0` و `::/0` باشد. پیکربندی IPv6 سمت سرویس‌دهنده VPN نیز باید فعال باشد تا IPv6 واقعاً از تونل عبور کند.
+
+## هشدار امنیتی درباره PrivateKey
+
+PrivateKey را در مخزن GitHub یا پیام عمومی قرار ندهید. اگر کلیدی قبلاً در چت یا جای عمومی منتشر شده، آن را افشاشده فرض کنید و پیش از استفاده مجدد، کلید را در هر دو سمت کلاینت و سرور تعویض کنید. این نصب‌کننده کلید را در GitHub ذخیره یا چاپ نمی‌کند؛ فقط در فایل محلی root-only قرار می‌دهد.
+
+## تست پس از نصب
+
+**جلسه SSH فعلی را نبندید.** در یک ترمینال جداگانه، یک اتصال SSH جدید به سرور باز کنید. سپس اجرا کنید:
+
+```bash
 sudo wg show
 ip rule show
 ip -6 rule show
-curl -4 https://icanhazip.com
-curl -6 https://icanhazip.com
-\`\`\`
-IP عمومی باید IP خروجی VPN باشد. IPv6 فقط در صورتی کار می‌کند که سرور VPN برای IPv6 پیکربندی شده باشد.
+curl -4 https://icanhazip.me
+curl -6 https://icanhazip.me
+```
+
+IP عمومی باید IP خروجی VPN باشد. IPv6 فقط در صورتی کار می‌کند که سرویس‌دهنده VPN برای IPv6 مسیر و آدرس معتبر فراهم کرده باشد.
 
 ## دستورات مدیریت
-\`\`\`bash
-sudo systemctl status wg-quick@wg0
-sudo wg show
-sudo systemctl stop wg-quick@wg0
-sudo systemctl start wg-quick@wg0
-sudo systemctl restart wg-quick@wg0
-sudo systemctl enable wg-quick@wg0
-sudo systemctl disable wg-quick@wg0
-\`\`\`
 
-## بررسی وضعیت
-\`\`\`bash
+```bash
+# وضعیت تونل و IP خروجی
 sudo /usr/local/sbin/wg0-status
-\`\`\`
+
+# وضعیت سرویس
+sudo systemctl status wg-quick@wg0
+
+# توقف موقت
+sudo systemctl stop wg-quick@wg0
+
+# شروع
+sudo systemctl start wg-quick@wg0
+
+# راه‌اندازی مجدد
+sudo systemctl restart wg-quick@wg0
+
+# فعال‌سازی هنگام بوت
+sudo systemctl enable wg-quick@wg0
+
+# غیرفعال‌سازی هنگام بوت
+sudo systemctl disable wg-quick@wg0
+```
 
 ## حذف تنظیمات
-\`\`\`bash
-curl -fsSL https://raw.githubusercontent.com/archerhabibi/ubuntu-wireguard-full-tunnel/main/uninstall.sh | sudo bash
-\`\`\`
-اسکریپت سرویس را متوقف و غیرفعال می‌کند و \`wg0.conf\` را حذف می‌کند؛ فایل‌های پشتیبان و بسته‌ها باقی می‌مانند. حذف اختیاری بسته‌ها:
-\`\`\`bash
-sudo apt-get purge wireguard wireguard-tools
-\`\`\`
 
-## عیب‌یابی
-- **Handshake ندارید:** کلید عمومی جدید را در سمت سرور ثبت کنید؛ Endpoint، پورت UDP و فایروال سرور را بررسی کنید.
+```bash
+curl -fsSL https://raw.githubusercontent.com/archerhabibi/ubuntu-wireguard-full-tunnel/main/uninstall.sh | sudo bash
+```
+
+اسکریپت سرویس را متوقف و غیرفعال می‌کند و `wg0.conf` را حذف می‌کند. فایل‌های پشتیبان timestampدار و بسته‌های نرم‌افزاری باقی می‌مانند. حذف اختیاری بسته‌ها:
+
+```bash
+sudo apt-get purge wireguard wireguard-tools
+```
+
+## محدودیت‌ها و عیب‌یابی
+
+- این نسخه یک Interface با یک بخش Peer را پردازش می‌کند؛ کانفیگ‌های چند Peer یا گزینه‌های سفارشی اضافی باید پیش از نصب ساده‌سازی شوند.
+- **Handshake ندارید:** کلیدها، Endpoint، پورت UDP و فایروال سمت سرور را بررسی کنید.
 - **SSH قطع شده:** از کنسول اضطراری ارائه‌دهنده استفاده کنید. پیش از بستن نشست فعلی، اتصال دوم را آزمایش کنید.
-- **IP خروجی تغییر نکرده:** \`sudo wg show\`، handshake، \`AllowedIPs\` و policy routing را بررسی کنید.
+- **IP خروجی تغییر نکرده:** `sudo wg show`، handshake، `AllowedIPs` و policy routing را بررسی کنید.
 - **IPv6 کار نمی‌کند:** پشتیبانی IPv6 در سرور VPN و ارائه‌دهنده را بررسی کنید.
 - **پورت SSH متفاوت است:** هنگام نصب پورت واقعی sshd را وارد کنید.
 
-این ابزار تنظیمات سمت کلاینت را انجام می‌دهد؛ ثبت کلید عمومی تازه در سرور/پنل ارائه‌دهنده باید جداگانه انجام شود.
+این ابزار تنظیمات سمت کلاینت را انجام می‌دهد؛ تنظیمات سمت سرور یا پنل ارائه‌دهنده VPN را تغییر نمی‌دهد.
