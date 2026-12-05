@@ -9,17 +9,17 @@
 روی سرور Ubuntu 24.04 اجرا کنید:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/archerhabibi/ubuntu-wireguard-full-tunnel/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/archerhabibi/ubuntu-wireguard-full-tunnel/main/install.sh -o install-wg.sh && sudo bash install-wg.sh
 ```
 
 سپس:
 
-1. کل کانفیگ WireGuard خود را از `[Interface]` تا انتهای بخش `[Peer]` Paste کنید.
-2. در خط بعد، کلمه `END` را به‌تنهایی بنویسید و Enter بزنید.
+1. ویرایشگر `nano` باز می‌شود. کل کانفیگ WireGuard خود را از `[Interface]` تا انتهای بخش `[Peer]` Paste کنید.
+2. با `Ctrl+O` و سپس `Enter` ذخیره کنید و با `Ctrl+X` خارج شوید.
 3. پورت SSH را وارد کنید؛ مقدار پیش‌فرض `22` است.
 4. تأیید کنید تا نصب و راه‌اندازی انجام شود.
 
-**ورودی کانفیگ هنگام Paste مخفی است** تا PrivateKey روی صفحه ترمینال نمایش داده نشود. نمونه ورودی:
+کانفیگ هنگام Paste داخل `nano` دیده می‌شود (فایل موقت در حافظه ساخته و بلافاصله پاک می‌شود)، پس دور از چشم دیگران Paste کنید. نمونه ورودی:
 
 ```ini
 [Interface]
@@ -65,8 +65,8 @@ PrivateKey را در مخزن GitHub یا پیام عمومی قرار ندهی�
 sudo wg show
 ip rule show
 ip -6 rule show
-curl -4 https://icanhazip.me
-curl -6 https://icanhazip.me
+curl -4 https://icanhazip.com
+curl -6 https://icanhazip.com
 ```
 
 IP عمومی باید IP خروجی VPN باشد. IPv6 فقط در صورتی کار می‌کند که سرویس‌دهنده VPN برای IPv6 مسیر و آدرس معتبر فراهم کرده باشد.

@@ -5,32 +5,41 @@ CONFIG_DIR="/etc/wireguard"
 CONFIG_FILE="$CONFIG_DIR/wg0.conf"
 BACKUP_FILE=""
 TMP_FILE=""
-TTY_STATE=""
+PASTE_DIR=""
 die(){ echo "ERROR: $*" >&2; exit 1; }
 info(){ echo "[INFO] $*"; }
-restore_tty(){ if [[ -n "$TTY_STATE" && -r /dev/tty ]]; then stty "$TTY_STATE" < /dev/tty 2>/dev/null || true; fi; }
-cleanup(){ restore_tty; [[ -n "$TMP_FILE" && -f "$TMP_FILE" ]] && rm -f "$TMP_FILE"; }
-trap cleanup EXIT INT TERM
-[[ $EUID -eq 0 ]] || die "Run as root: curl ... | sudo bash"
+cleanup(){
+  if [[ -n "$TMP_FILE" ]]; then rm -f "$TMP_FILE"; fi
+  if [[ -n "$PASTE_DIR" ]]; then rm -rf "$PASTE_DIR"; fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# Everything runs inside main() so bash reads the whole script before running any of it
+# (no partial run after a broken download, even with `curl | bash`).
+main(){
+[[ $EUID -eq 0 ]] || die "Run as root: sudo bash install-wg.sh"
 [[ -r /dev/tty ]] || die "Interactive terminal required."
 [[ -r /etc/os-release ]] || die "Cannot identify operating system."
 . /etc/os-release
 [[ "${ID:-}" == "ubuntu" && "${VERSION_ID:-}" == "24.04" ]] || die "This installer targets Ubuntu 24.04."
 
-printf '\nPaste the COMPLETE WireGuard client config below.\n' > /dev/tty
-printf 'Paste all lines from [Interface] through the last [Peer] setting.\n' > /dev/tty
-printf 'Input is hidden so PrivateKey is not echoed. Type END on its own line when finished.\n\n' > /dev/tty
-TTY_STATE="$(stty -g < /dev/tty)"
-stty -echo < /dev/tty
-CONFIG_TEXT=""
-while IFS= read -r line; do
-  [[ "$line" == "END" ]] && break
-  CONFIG_TEXT+="$line"$'\n'
-done < /dev/tty
-restore_tty
-TTY_STATE=""
-printf '\nConfig received.\n' > /dev/tty
-[[ -n "$CONFIG_TEXT" ]] || die "No config was provided."
+export DEBIAN_FRONTEND=noninteractive
+if ! command -v nano >/dev/null; then apt-get update && apt-get install -y nano; fi
+
+# The config is pasted into nano (visible, no END marker). /run is in RAM.
+PASTE_DIR="$(mktemp -d /run/wg-install.XXXXXX)"
+PASTE_FILE="$PASTE_DIR/wg0.conf"
+printf '%s\n' \
+  '# Paste your COMPLETE WireGuard client config below.' \
+  '# Then press Ctrl+O, Enter (save) and Ctrl+X (exit).' \
+  '' > "$PASTE_FILE"
+nano -I +3 "$PASTE_FILE" < /dev/tty > /dev/tty || die "The editor failed. Try: export TERM=xterm"
+grep -qi '^[[:space:]]*\[Interface\]' "$PASTE_FILE" || die "No config was saved (paste it, then Ctrl+O, Enter, Ctrl+X)."
+CONFIG_TEXT="$(<"$PASTE_FILE")"
+rm -rf "$PASTE_DIR"
+PASTE_DIR=""
 
 SECTION=""
 PRIVATE_KEY=""
@@ -96,7 +105,6 @@ echo "Security: never use a PrivateKey that has been publicly exposed."
 read -r -p "Continue? [y/N] " CONFIRM < /dev/tty
 [[ "$CONFIRM" =~ ^[Yy]$ ]] || die "Cancelled."
 
-export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y wireguard iptables curl
 printf '%s' "$PRIVATE_KEY" | wg pubkey >/dev/null || die "PrivateKey is not a valid WireGuard key."
@@ -142,8 +150,10 @@ mv -f "$TMP_FILE" "$CONFIG_FILE"
 TMP_FILE=""
 chmod 600 "$CONFIG_FILE"
 
-if ! wg-quick up wg0; then
+# Start through systemd (not `wg-quick up`) so `systemctl stop/restart` work afterwards.
+if ! systemctl start wg-quick@wg0; then
   echo "WireGuard activation failed." >&2
+  journalctl -u wg-quick@wg0 -n 20 --no-pager >&2 || true
   if [[ -n "$BACKUP_FILE" ]]; then cp -a "$BACKUP_FILE" "$CONFIG_FILE"; echo "Previous config restored."; else rm -f "$CONFIG_FILE"; fi
   exit 1
 fi
@@ -163,14 +173,17 @@ echo "=== IPv6 policy rules ==="
 ip -6 rule show 2>/dev/null || true
 echo
 echo "=== Public egress IPv4 ==="
-curl -4 --max-time 8 -fsS https://icanhazip.me || echo "Could not determine IPv4 egress."
+curl -4 --max-time 8 -fsS https://icanhazip.com || echo "Could not determine IPv4 egress."
 echo
 echo "=== Public egress IPv6 ==="
-curl -6 --max-time 8 -fsS https://icanhazip.me || echo "Could not determine IPv6 egress."
+curl -6 --max-time 8 -fsS https://icanhazip.com || echo "Could not determine IPv6 egress."
 echo
 STATUS_EOF
 chmod 750 /usr/local/sbin/wg0-status
 info "wg0 is active and enabled at boot."
 info "Status: sudo /usr/local/sbin/wg0-status"
 info "Keep this SSH session open and test a SECOND SSH login before closing it."
-[[ -n "$BACKUP_FILE" ]] && info "Previous config backup: $BACKUP_FILE"
+if [[ -n "$BACKUP_FILE" ]]; then info "Previous config backup: $BACKUP_FILE"; fi
+}
+
+main "$@" < /dev/null; exit
